@@ -22,7 +22,9 @@
             ],
             "security": {
               "allowedHosts": [
-                "precis-ui-ng.vercel.app"
+                "precis-ui-ng.vercel.app",
+                "localhost",
+                "127.0.0.1"
               ]
             },
             "tsConfig": "tsconfig.app.json",
