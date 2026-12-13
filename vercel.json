@@ -1,6 +1,5 @@
 {
   "version": 2,
-  "public": true,
   "name": "precis-ui",
   "rewrites": [
     {
