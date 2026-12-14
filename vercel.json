@@ -3,6 +3,10 @@
   "name": "precis-ui",
   "rewrites": [
     {
+      "source": "/((?!api$)[a-zA-Z0-9_-]{3,8})",
+      "destination": "/api/redirect?code=$1"
+    },
+    {
       "source": "/(.*)",
       "destination": "/api"
     }

@@ -24,36 +24,43 @@ export class RedirectComponent implements OnInit {
   private readonly platformId = inject(PLATFORM_ID);
 
   ngOnInit(): void {
-    const shortCode = this.route.snapshot.paramMap.get('shortCode');
-
-    console.log('RedirectComponent - shortCode:', shortCode);
-
-    if (!shortCode) {
-      console.log('No shortCode found, redirecting to home');
-      this.router.navigate(['/']);
+    // Only perform client-side fallback redirects in the browser; server/edge handles HTTP 302
+    if (!isPlatformBrowser(this.platformId)) {
       return;
     }
 
-    console.log('Calling API with shortUrl:', shortCode);
+    const shortCode = this.route.snapshot.paramMap.get('shortCode');
+
+    if (!shortCode) {
+      this.router.navigate(['/']);
+      return;
+    }
 
     // API expects just the short code, not the full URL
     this.urlShortenerService
       .getLongUrl({ shortUrl: shortCode })
       .subscribe({
         next: (response) => {
-          console.log('API response:', response);
-          if (isPlatformBrowser(this.platformId)) {
-            console.log('Redirecting to:', response.longUrl);
-            // Client-side redirect
-            window.location.href = response.longUrl;
+          if (this.isSafeHttpUrl(response.longUrl)) {
+            window.location.replace(response.longUrl);
+          } else {
+            this.router.navigate(['/']);
           }
         },
-        error: (err) => {
-          console.error('Error fetching long URL:', err);
+        error: () => {
           // If short URL not found or error, redirect to home
           this.router.navigate(['/']);
         },
       });
+  }
+
+  private isSafeHttpUrl(url: string): boolean {
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
   }
 }
 

@@ -16,13 +16,14 @@ import {
 })
 export class UrlShortenerService {
   private readonly apiBaseUrl = environment.apiBaseUrl;
+  private readonly shortenApiUrl = environment.shortenApiUrl;
 
   constructor(private readonly http: HttpClient) {}
 
   shortenUrl(request: ShortenUrlRequest): Observable<ShortenUrlResponse> {
     const headers = this.getHeaders();
     return this.http
-      .post<ShortenUrlResponse>(`${this.apiBaseUrl}/shorten`, request, { headers })
+      .post<ShortenUrlResponse>(this.shortenApiUrl, request, { headers })
       .pipe(catchError((error) => this.handleError(error)));
   }
 

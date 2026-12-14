@@ -6,23 +6,53 @@ import {
 } from '@angular/ssr/node';
 import express from 'express';
 import { join } from 'node:path';
+import { environment } from './environments/environment';
+import {
+  buildRedirectCacheControl,
+  cacheShortenedResponse,
+  isValidShortCode,
+  resolveShortCode,
+} from './server-redirect';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
+const apiBaseUrl = (process.env['API_BASE_URL'] || environment.apiBaseUrl).replace(/\/+$/, '');
 
 const app = express();
 const angularApp = new AngularNodeAppEngine();
 
 /**
- * Example Express Rest API endpoints can be defined here.
- * Uncomment and define endpoints as necessary.
- *
- * Example:
- * ```ts
- * app.get('/api/{*splat}', (req, res) => {
- *   // Handle API request
- * });
- * ```
+ * Proxy POST /api/shorten to the backend and warm Upstash Redis (when configured).
  */
+app.post('/api/shorten', express.json(), async (req, res) => {
+  try {
+    const upstream = await fetch(`${apiBaseUrl}/shorten`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(req.body ?? {}),
+    });
+
+    const text = await upstream.text();
+    if (upstream.ok) {
+      try {
+        await cacheShortenedResponse(JSON.parse(text));
+      } catch {
+        // Non-fatal: still return the upstream response verbatim
+      }
+    }
+
+    res
+      .status(upstream.status)
+      .type(upstream.headers.get('content-type') || 'application/json')
+      .send(text);
+  } catch {
+    res.status(502).json({
+      error: 'INTERNAL_SERVER_ERROR',
+      message: 'Unable to reach the shortening service.',
+      status: 502,
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
 
 /**
  * Serve static files from /browser
@@ -34,6 +64,27 @@ app.use(
     redirect: false,
   }),
 );
+
+/**
+ * Fast server-side HTTP 302 redirect for short codes, bypassing Angular SSR completely.
+ */
+app.get('/:shortCode', async (req, res, next) => {
+  const shortCode = req.params.shortCode;
+  if (!isValidShortCode(shortCode)) {
+    next();
+    return;
+  }
+
+  const resolved = await resolveShortCode(shortCode, { apiBaseUrl });
+  if (resolved) {
+    res.setHeader('Cache-Control', buildRedirectCacheControl(resolved.expiresAt));
+    res.redirect(302, resolved.longUrl);
+    return;
+  }
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect(302, '/');
+});
 
 /**
  * Handle all other requests by rendering the Angular application.
