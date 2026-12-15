@@ -387,23 +387,28 @@
         <div class="flex flex-col gap-2">
           <label
             class="text-slate-900 dark:text-white text-sm font-medium leading-normal flex items-center gap-2"
+            for="conflict-alias"
           >
             <span class="material-symbols-outlined text-slate-400 text-lg">edit</span>
             {{ messages.conflict.customAliasLabel }}
           </label>
           <div class="flex flex-col md:flex-row gap-4">
             <!-- Input Field wrapper -->
-            <div class="flex-1 relative">
-              <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
-                <span class="text-slate-400 dark:text-text-secondary">{{ uiBaseUrlDisplay() }}/</span>
-              </div>
+            <div
+              class="flex flex-1 min-w-0 items-center rounded-lg border border-red-500 bg-red-50 dark:bg-[#281a1a] dark:border-red-500/50 focus-within:border-red-500 focus-within:ring-1 focus-within:ring-red-500 transition-colors"
+            >
+              <span
+                class="pl-4 py-4 shrink-0 whitespace-nowrap select-none text-slate-400 dark:text-text-secondary text-base"
+                >{{ uiBaseUrlDisplay() }}/</span
+              >
               <input
                 [ngModel]="alias()"
                 (ngModelChange)="alias.set($event)"
-                class="w-full rounded-lg border border-red-500 bg-red-50 dark:bg-[#281a1a] dark:border-red-500/50 p-4 pl-24 text-slate-900 dark:text-white focus:border-red-500 focus:ring-1 focus:ring-red-500 focus:outline-none text-base transition-colors"
+                id="conflict-alias"
+                class="w-full min-w-0 flex-1 bg-transparent py-4 pl-0.5 pr-2 text-slate-900 dark:text-white focus:outline-none text-base"
                 type="text"
               />
-              <div class="absolute right-4 top-1/2 -translate-y-1/2 text-red-500">
+              <div class="pr-4 shrink-0 flex items-center text-red-500">
                 <span class="material-symbols-outlined text-xl">error</span>
               </div>
             </div>
