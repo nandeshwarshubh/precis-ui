@@ -6,6 +6,9 @@ import { UiState, ApiErrorResponse, UrlUtils } from '../models/api.models';
 import { environment } from '../../environments/environment';
 import { MESSAGES } from '../i18n';
 
+const VALID_ALIAS_REGEX = /^[a-zA-Z0-9_-]{3,8}$/;
+const RESERVED_ALIASES = new Set(['api']);
+
 @Component({
   selector: 'app-home',
   imports: [FormsModule],
@@ -24,6 +27,7 @@ export class HomeComponent {
   protected readonly conflictSuggestions = signal<string[]>([]);
   protected readonly uiState = signal<UiState>('landing');
   protected readonly isSubmitting = signal(false);
+  protected readonly urlTouched = signal(false);
 
   // Expose messages to template
   protected readonly messages = MESSAGES;
@@ -34,12 +38,24 @@ export class HomeComponent {
     return url.replace(/^https?:\/\//, '');
   });
 
+  protected readonly isUrlEmpty = computed(() => {
+    return this.longUrl().trim().length === 0;
+  });
+
+  protected readonly showUrlRequiredError = computed(() => {
+    return this.urlTouched() && this.isUrlEmpty();
+  });
+
   protected readonly canSubmit = computed(() => {
-    // No validation - button is always enabled except when submitting
-    return !this.isSubmitting();
+    return !this.isSubmitting() && !this.isUrlEmpty();
   });
 
   onSubmit(): void {
+    if (this.isUrlEmpty()) {
+      this.urlTouched.set(true);
+      return;
+    }
+
     if (!this.canSubmit()) {
       return;
     }
@@ -84,8 +100,13 @@ export class HomeComponent {
 
   private handleAliasConflict(error: ApiErrorResponse): void {
     this.uiState.set('conflict');
-    const baseAlias = this.alias().trim() || 'link';
-    this.conflictSuggestions.set(this.urlShortenerService.generateAliasSuggestions(baseAlias));
+    const suggestions = (error.suggestions ?? []).filter(
+      (suggestion) =>
+        typeof suggestion === 'string' &&
+        VALID_ALIAS_REGEX.test(suggestion) &&
+        !RESERVED_ALIASES.has(suggestion.toLowerCase()),
+    );
+    this.conflictSuggestions.set(suggestions);
     this.errorMessage.set(error.message);
   }
 
@@ -124,6 +145,7 @@ export class HomeComponent {
 
   protected onClearInput(): void {
     this.longUrl.set('');
+    this.alias.set('');
     this.resetToLanding();
   }
 
@@ -133,6 +155,7 @@ export class HomeComponent {
     this.shortUrl.set('');
     this.errorMessage.set('');
     this.conflictSuggestions.set([]);
+    this.urlTouched.set(false);
     this.uiState.set('landing');
     this.isSubmitting.set(false);
   }
@@ -140,6 +163,7 @@ export class HomeComponent {
   private resetToLanding(): void {
     this.errorMessage.set('');
     this.conflictSuggestions.set([]);
+    this.urlTouched.set(false);
     this.uiState.set('landing');
   }
 }

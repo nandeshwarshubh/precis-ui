@@ -79,6 +79,12 @@
                 <input
                   [ngModel]="longUrl()"
                   (ngModelChange)="longUrl.set($event)"
+                  (blur)="urlTouched.set(true)"
+                  [attr.aria-invalid]="showUrlRequiredError() ? 'true' : null"
+                  [attr.aria-describedby]="showUrlRequiredError() ? 'long-url-error' : null"
+                  [class.border]="showUrlRequiredError()"
+                  [class.border-red-500]="showUrlRequiredError()"
+                  [class.dark:border-red-500]="showUrlRequiredError()"
                   class="block w-full rounded-xl border-gray-300 bg-gray-50 py-4 pl-12 pr-4 text-base text-slate-900 placeholder-slate-400 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/50 dark:border-border-dark dark:bg-[#10151a] dark:text-white dark:placeholder-slate-600 dark:focus:border-primary dark:focus:bg-[#161b22] transition-all"
                   id="long-url"
                   name="longUrl"
@@ -87,6 +93,16 @@
                   type="url"
                 />
               </div>
+              @if (showUrlRequiredError()) {
+              <p
+                id="long-url-error"
+                role="alert"
+                class="mt-2 flex items-center gap-1.5 text-sm font-medium text-red-600 dark:text-red-400"
+              >
+                <span class="material-symbols-outlined text-base">error</span>
+                <span>{{ messages.validation.urlRequired }}</span>
+              </p>
+              }
             </div>
 
             <!-- Alias & Button Row -->
@@ -372,6 +388,11 @@
             <input
               [ngModel]="longUrl()"
               (ngModelChange)="longUrl.set($event)"
+              (blur)="urlTouched.set(true)"
+              [attr.aria-invalid]="showUrlRequiredError() ? 'true' : null"
+              [attr.aria-describedby]="showUrlRequiredError() ? 'conflict-url-error' : null"
+              [class.border-red-500]="showUrlRequiredError()"
+              [class.dark:border-red-500]="showUrlRequiredError()"
               class="w-full rounded-lg border border-gray-300 dark:border-border-dark bg-gray-50 dark:bg-[#283039] p-4 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-text-secondary focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none text-base transition-all"
               type="text"
             />
@@ -381,6 +402,16 @@
               <span class="material-symbols-outlined text-xl">check_circle</span>
             </div>
           </div>
+          @if (showUrlRequiredError()) {
+          <p
+            id="conflict-url-error"
+            role="alert"
+            class="flex items-center gap-1.5 text-sm font-medium text-red-600 dark:text-red-400"
+          >
+            <span class="material-symbols-outlined text-base">error</span>
+            <span>{{ messages.validation.urlRequired }}</span>
+          </p>
+          }
         </div>
 
         <!-- Alias Input Group with Error State -->
@@ -429,6 +460,7 @@
             <div class="flex items-start gap-2 text-red-600 dark:text-red-400 text-sm font-medium mb-3">
               <span>{{ errorMessage() }}</span>
             </div>
+            @if (conflictSuggestions().length > 0) {
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-slate-500 dark:text-text-secondary text-sm">{{ messages.conflict.tryOneOfThese }}</span>
               @for (suggestion of conflictSuggestions(); track suggestion) {
@@ -444,6 +476,7 @@
               </button>
               }
             </div>
+            }
           </div>
         </div>
       </div>

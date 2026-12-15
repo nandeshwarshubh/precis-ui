@@ -15,7 +15,7 @@ Frontend and edge/server redirect layer for **Precis**, a fast URL shortener.
   2. **Upstash Redis (REST API)** serves sub-second cache hits (`short:<shortCode>`) without waking the Render free-tier backend.
   3. **Origin Backend (`precis-rest`)** is only called on cache misses and automatically backfills Redis.
 - **Write-Through Cache Warming:** In production, `POST /api/shorten` proxies to the backend and immediately writes the newly created `short:<shortCode>` mapping to Upstash Redis so the very first click is already cached.
-- **Custom Aliases & Conflict Recovery:** Supports optional 3–8 character custom aliases (`[a-zA-Z0-9_-]`) with automatic alias suggestions when a `409 ALIAS_ALREADY_EXISTS` conflict occurs.
+- **Custom Aliases & Conflict Recovery:** Supports optional 3–8 character custom aliases (`[a-zA-Z0-9_-]`) and renders backend-verified, available 3–8 character alias suggestions returned in `409 ALIAS_ALREADY_EXISTS` responses.
 - **Expiration-Aware TTLs:** Respects `expiresAt` from the backend when setting both Redis `EX` TTLs and HTTP `Cache-Control` headers.
 - **Security Hardening:**
   - Strict short-code validation (`^[a-zA-Z0-9_-]{3,8}$`, reserving `api`).
@@ -117,7 +117,7 @@ precis-ui/
 │       ├── app.routes.server.ts      # SSR render modes (Prerender / Client / Server)
 │       ├── home/                     # Landing, success, error, and alias-conflict UI states
 │       ├── redirect/                 # Client-side fallback redirect component
-│       ├── services/                 # UrlShortenerService (HTTP client + error mapping + alias suggestions)
+│       ├── services/                 # UrlShortenerService (HTTP client + error mapping)
 │       ├── models/                   # API DTO interfaces & UrlUtils.extractShortCode
 │       └── i18n/                     # Centralized $localize message catalog
 ├── angular.json                      # Angular application + SSR build config & allowedHosts
@@ -212,6 +212,7 @@ npx ng test --watch=false
 
 Test coverage includes:
 - **`src/server-redirect.spec.ts`**: Short-code validation, safe `http:`/`https:` URL filtering, `Cache-Control` calculation (default, expiring, expired), Redis cache hit, Redis miss + backend fallback + backfill, `KV_REST_API_*` fallback support, unsafe/404 handling, and `cacheShortenedResponse` writes.
+- **`src/app/home/home.component.spec.ts`**: Conflict (`409 ALIAS_ALREADY_EXISTS`) handling, rendering and defensive filtering of backend-verified `suggestions`, applying a clicked suggestion to `alias`, and hiding the suggestions row when none are returned.
 - **`src/app/app.spec.ts`**: Root `App` component creation and `<router-outlet>` rendering.
 
 ---
@@ -270,5 +271,5 @@ Vercel evaluates routes in this order:
 | `POST /shorten` | `api/shorten.js`, `src/server.ts`, dev `UrlShortenerService` | `{ longUrl: string, customAlias?: string }` | `{ shortUrl, longUrl, createdAt, expiresAt }` |
 | `POST /long` | `api/_redirect-core.js`, `src/server-redirect.ts`, fallback `RedirectComponent` | `{ shortUrl: string }` | `{ shortUrl, longUrl, createdAt, expiresAt }` |
 
-Handled error codes (`ApiErrorResponse`): `VALIDATION_ERROR` (`400`), `NOT_FOUND` (`404`), `ALIAS_ALREADY_EXISTS` (`409`), `INTERNAL_SERVER_ERROR` (`500`).
+Handled error codes (`ApiErrorResponse`): `VALIDATION_ERROR` (`400`), `NOT_FOUND` (`404`), `ALIAS_ALREADY_EXISTS` (`409`, includes optional DB-verified `suggestions: string[]` of 3–8 character available aliases), `INTERNAL_SERVER_ERROR` (`500`).
 

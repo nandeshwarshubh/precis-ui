@@ -32,6 +32,7 @@ export interface ApiErrorResponse {
   message: string;
   status: number;
   timestamp: string;
+  suggestions?: string[];
 }
 
 export type UiState = 'landing' | 'success' | 'error' | 'conflict';
