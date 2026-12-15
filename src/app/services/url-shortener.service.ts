@@ -34,11 +34,6 @@ export class UrlShortenerService {
       .pipe(catchError((error) => this.handleError(error)));
   }
 
-  generateAliasSuggestions(baseAlias: string): string[] {
-    const currentYear = new Date().getFullYear().toString().slice(-2);
-    return [`${baseAlias}-${currentYear}`, `${baseAlias}-v2`, `get-${baseAlias}`];
-  }
-
   private getHeaders(): HttpHeaders {
     return new HttpHeaders({
       'Content-Type': 'application/json',
