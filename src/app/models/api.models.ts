@@ -1,6 +1,9 @@
+export type ExpiryPreset = 'never' | '1h' | '24h' | '7d' | '30d' | 'custom';
+
 export interface ShortenUrlRequest {
   longUrl: string;
   customAlias?: string;
+  expiresAt?: string;
 }
 
 export interface ShortenUrlResponse {
@@ -24,6 +27,7 @@ export interface GetLongUrlResponse {
 export type ApiErrorCode =
   | 'VALIDATION_ERROR'
   | 'NOT_FOUND'
+  | 'URL_EXPIRED'
   | 'ALIAS_ALREADY_EXISTS'
   | 'INTERNAL_SERVER_ERROR';
 

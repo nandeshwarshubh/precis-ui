@@ -52,7 +52,7 @@ describe('server-redirect', () => {
   });
 
   describe('resolveShortCode', () => {
-    it('returns cached URL from Upstash Redis without hitting backend', async () => {
+    it('returns cached URL from Upstash Redis without hitting backend (legacy plain string)', async () => {
       const fetchMock = vi.fn().mockResolvedValue(
         new Response(JSON.stringify({ result: 'https://cached.example.com' }), { status: 200 }),
       );
@@ -67,11 +67,67 @@ describe('server-redirect', () => {
       });
 
       expect(result).toEqual({
+        status: 'found',
         longUrl: 'https://cached.example.com',
         expiresAt: null,
         source: 'redis',
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves expiresAt from JSON Redis cache hits and guards against already-expired entries', async () => {
+      const future = new Date(Date.now() + 120_000).toISOString();
+      const fetchValid = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            result: JSON.stringify({ longUrl: 'https://expiring.example.com', expiresAt: future }),
+          }),
+          { status: 200 },
+        ),
+      );
+
+      const validResult = await resolveShortCode('LpjUs-zx', {
+        apiBaseUrl: 'https://api.example.com',
+        env: {
+          UPSTASH_REDIS_REST_URL: 'https://redis.upstash.io',
+          UPSTASH_REDIS_REST_TOKEN: 'secret-token',
+        },
+        fetchImpl: fetchValid as unknown as typeof fetch,
+      });
+
+      expect(validResult).toEqual({
+        status: 'found',
+        longUrl: 'https://expiring.example.com',
+        expiresAt: future,
+        source: 'redis',
+      });
+      expect(buildRedirectCacheControl(validResult?.status === 'found' ? validResult.expiresAt : null)).toMatch(
+        /^public, max-age=\d+, s-maxage=\d+$/,
+      );
+
+      const past = new Date(Date.now() - 5_000).toISOString();
+      const fetchExpired = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            result: JSON.stringify({ longUrl: 'https://stale.example.com', expiresAt: past }),
+          }),
+          { status: 200 },
+        ),
+      );
+
+      const expiredResult = await resolveShortCode('LpjUs-zx', {
+        apiBaseUrl: 'https://api.example.com',
+        env: {
+          UPSTASH_REDIS_REST_URL: 'https://redis.upstash.io',
+          UPSTASH_REDIS_REST_TOKEN: 'secret-token',
+        },
+        fetchImpl: fetchExpired as unknown as typeof fetch,
+      });
+
+      expect(expiredResult).toEqual({
+        status: 'expired',
+        source: 'redis',
+      });
     });
 
     it('supports Vercel KV_REST_API_* environment variables as fallback', async () => {
@@ -89,6 +145,7 @@ describe('server-redirect', () => {
       });
 
       expect(result).toEqual({
+        status: 'found',
         longUrl: 'https://kv-cached.example.com',
         expiresAt: null,
         source: 'redis',
@@ -101,7 +158,8 @@ describe('server-redirect', () => {
       );
     });
 
-    it('falls back to backend on Redis miss and backfills Redis', async () => {
+    it('falls back to backend on Redis miss and backfills Redis with JSON payload', async () => {
+      const expiresAt = new Date(Date.now() + 3600_000).toISOString();
       const fetchMock = vi
         .fn()
         // 1. Redis GET miss
@@ -112,7 +170,7 @@ describe('server-redirect', () => {
             JSON.stringify({
               shortUrl: 'LpjUs-zx',
               longUrl: 'https://origin.example.com',
-              expiresAt: null,
+              expiresAt,
             }),
             { status: 200 },
           ),
@@ -130,11 +188,34 @@ describe('server-redirect', () => {
       });
 
       expect(result).toEqual({
+        status: 'found',
         longUrl: 'https://origin.example.com',
-        expiresAt: null,
+        expiresAt,
         source: 'backend',
       });
       expect(fetchMock).toHaveBeenCalledTimes(3);
+      const [, setInit] = fetchMock.mock.calls[2];
+      const setCommand = JSON.parse(setInit.body as string);
+      expect(setCommand[0]).toBe('SET');
+      expect(setCommand[1]).toBe('short:LpjUs-zx');
+      expect(JSON.parse(setCommand[2])).toEqual({
+        longUrl: 'https://origin.example.com',
+        expiresAt,
+      });
+    });
+
+    it('returns expired status on backend 410 Gone', async () => {
+      const fetch410 = vi.fn().mockResolvedValue(new Response('', { status: 410 }));
+      expect(
+        await resolveShortCode('LpjUs-zx', {
+          apiBaseUrl: 'https://api.example.com',
+          env: {},
+          fetchImpl: fetch410 as unknown as typeof fetch,
+        }),
+      ).toEqual({
+        status: 'expired',
+        source: 'backend',
+      });
     });
 
     it('returns null on backend 404 or unsafe redirect URL', async () => {
@@ -161,13 +242,18 @@ describe('server-redirect', () => {
   });
 
   describe('cacheShortenedResponse', () => {
-    it('writes extracted short code and long URL to Upstash Redis', async () => {
+    it('writes extracted short code, long URL, and expiresAt JSON to Upstash Redis', async () => {
       const fetchMock = vi
         .fn()
         .mockResolvedValue(new Response(JSON.stringify({ result: 'OK' }), { status: 200 }));
+      const expiresAt = new Date(Date.now() + 7200_000).toISOString();
 
       await cacheShortenedResponse(
-        { shortUrl: 'https://precis-ui-ng.vercel.app/LpjUs-zx', longUrl: 'https://example.com' },
+        {
+          shortUrl: 'https://precis-ui-ng.vercel.app/LpjUs-zx',
+          longUrl: 'https://example.com',
+          expiresAt,
+        },
         {
           UPSTASH_REDIS_REST_URL: 'https://redis.upstash.io',
           UPSTASH_REDIS_REST_TOKEN: 'secret-token',
@@ -178,7 +264,13 @@ describe('server-redirect', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [, init] = fetchMock.mock.calls[0];
       const command = JSON.parse(init.body as string);
-      expect(command.slice(0, 4)).toEqual(['SET', 'short:LpjUs-zx', 'https://example.com', 'EX']);
+      expect(command[0]).toBe('SET');
+      expect(command[1]).toBe('short:LpjUs-zx');
+      expect(JSON.parse(command[2])).toEqual({
+        longUrl: 'https://example.com',
+        expiresAt,
+      });
+      expect(command[3]).toBe('EX');
     });
   });
 });

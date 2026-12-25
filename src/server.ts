@@ -76,14 +76,14 @@ app.get('/:shortCode', async (req, res, next) => {
   }
 
   const resolved = await resolveShortCode(shortCode, { apiBaseUrl });
-  if (resolved) {
+  if (resolved?.status === 'found') {
     res.setHeader('Cache-Control', buildRedirectCacheControl(resolved.expiresAt));
     res.redirect(302, resolved.longUrl);
     return;
   }
 
   res.setHeader('Cache-Control', 'no-store');
-  res.redirect(302, '/');
+  res.redirect(302, resolved?.status === 'expired' ? '/?expired=1' : '/');
 });
 
 /**

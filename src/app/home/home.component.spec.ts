@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { throwError } from 'rxjs';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 import { HomeComponent } from './home.component';
 import { UrlShortenerService } from '../services/url-shortener.service';
-import { ApiErrorResponse } from '../models/api.models';
+import { ApiErrorResponse, ExpiryPreset, ShortenUrlResponse } from '../models/api.models';
 
 describe('HomeComponent alias conflict suggestions', () => {
   const shortenUrlMock = vi.fn();
@@ -159,5 +160,135 @@ describe('HomeComponent alias conflict suggestions', () => {
     expect(component.canSubmit()).toBe(true);
     expect(submitBtn.disabled).toBe(false);
     expect(el.querySelector('#long-url-error')).toBeNull();
+  });
+
+  it('sends ISO UTC expiresAt when a preset is selected and displays it on the success card', () => {
+    const futureIso = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const response: ShortenUrlResponse = {
+      shortUrl: 'exp12345',
+      longUrl: 'https://example.com',
+      createdAt: new Date().toISOString(),
+      expiresAt: futureIso,
+    };
+    shortenUrlMock.mockReturnValue(of(response));
+
+    const fixture = TestBed.createComponent(HomeComponent);
+    const component = fixture.componentInstance as unknown as {
+      longUrl: { set: (v: string) => void };
+      onExpiryPresetChange: (preset: ExpiryPreset) => void;
+      uiState: () => string;
+      onSubmit: () => void;
+    };
+
+    component.longUrl.set('https://example.com');
+    component.onExpiryPresetChange('24h');
+    component.onSubmit();
+    fixture.detectChanges();
+
+    expect(shortenUrlMock).toHaveBeenCalledTimes(1);
+    const sentRequest = shortenUrlMock.mock.calls[0][0] as { longUrl: string; expiresAt?: string };
+    expect(sentRequest.longUrl).toBe('https://example.com');
+    expect(sentRequest.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(component.uiState()).toBe('success');
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#short-url-expiry')?.textContent).toContain('Expires:');
+  });
+
+  it('omits expiresAt when preset is never and validates custom past/too-far dates', () => {
+    const response: ShortenUrlResponse = {
+      shortUrl: 'perm1234',
+      longUrl: 'https://example.com',
+      createdAt: new Date().toISOString(),
+      expiresAt: null,
+    };
+    shortenUrlMock.mockReturnValue(of(response));
+
+    const fixture = TestBed.createComponent(HomeComponent);
+    const component = fixture.componentInstance as unknown as {
+      longUrl: { set: (v: string) => void };
+      customExpiresAt: { set: (v: string) => void };
+      onExpiryPresetChange: (preset: ExpiryPreset) => void;
+      canSubmit: () => boolean;
+      onSubmit: () => void;
+    };
+
+    component.longUrl.set('https://example.com');
+    component.onExpiryPresetChange('custom');
+    component.customExpiresAt.set('2020-01-01T10:00');
+    fixture.detectChanges();
+
+    expect(component.canSubmit()).toBe(false);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#custom-expiry-error')?.textContent).toContain(
+      'at least 1 minute in the future',
+    );
+
+    component.onExpiryPresetChange('never');
+    fixture.detectChanges();
+    expect(component.canSubmit()).toBe(true);
+    component.onSubmit();
+    fixture.detectChanges();
+
+    expect(shortenUrlMock).toHaveBeenCalledWith({ longUrl: 'https://example.com' });
+    expect(el.querySelector('#short-url-expiry')).toBeNull();
+  });
+
+  it('preserves expiry selection across alias conflict retry', () => {
+    const conflictError: ApiErrorResponse = {
+      error: 'ALIAS_ALREADY_EXISTS',
+      message: "Short URL 'taken' is already in use.",
+      status: 409,
+      timestamp: '2026-12-25T00:00:00Z',
+      suggestions: ['taken-2'],
+    };
+    shortenUrlMock.mockReturnValue(throwError(() => conflictError));
+
+    const fixture = TestBed.createComponent(HomeComponent);
+    const component = fixture.componentInstance as unknown as {
+      longUrl: { set: (v: string) => void };
+      alias: { set: (v: string) => void };
+      expiryPreset: () => ExpiryPreset;
+      onExpiryPresetChange: (preset: ExpiryPreset) => void;
+      onSuggestionClick: (suggestion: string) => void;
+      onSubmit: () => void;
+    };
+
+    component.longUrl.set('https://example.com');
+    component.alias.set('taken');
+    component.onExpiryPresetChange('7d');
+    component.onSubmit();
+    fixture.detectChanges();
+
+    component.onSuggestionClick('taken-2');
+    fixture.detectChanges();
+
+    expect(component.expiryPreset()).toBe('7d');
+  });
+
+  it('shows and dismisses the expired-link banner when ?expired=1 is present', async () => {
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ expired: '1' }));
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [HomeComponent],
+      providers: [
+        { provide: UrlShortenerService, useValue: { shortenUrl: shortenUrlMock } },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const banner = el.querySelector('#expired-link-banner');
+    expect(banner?.textContent).toContain('Link expired');
+
+    const dismissBtn = banner?.querySelector('button[type="button"]') as HTMLButtonElement;
+    dismissBtn.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('#expired-link-banner')).toBeNull();
   });
 });

@@ -44,6 +44,33 @@
     <!-- LANDING STATE -->
     @if (uiState() === 'landing') {
     <div class="w-full max-w-2xl animate-fade-in">
+      <!-- Expired Link Notice -->
+      @if (showExpiredNotice()) {
+      <div
+        id="expired-link-banner"
+        role="alert"
+        class="mb-6 flex items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900 shadow-sm dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+      >
+        <div class="flex items-start gap-2.5">
+          <span class="material-symbols-outlined text-amber-600 dark:text-amber-400 text-xl mt-0.5"
+            >schedule</span
+          >
+          <div class="text-sm">
+            <p class="font-semibold">{{ messages.expired.bannerTitle }}</p>
+            <p class="text-amber-800/90 dark:text-amber-200/80">{{ messages.expired.bannerMessage }}</p>
+          </div>
+        </div>
+        <button
+          (click)="onDismissExpiredNotice()"
+          [attr.aria-label]="messages.expired.dismissAria"
+          class="rounded-lg p-1 text-amber-700 hover:bg-amber-200/60 dark:text-amber-300 dark:hover:bg-amber-500/20 transition-colors"
+          type="button"
+        >
+          <span class="material-symbols-outlined text-lg">close</span>
+        </button>
+      </div>
+      }
+
       <!-- Hero Text -->
       <div class="mb-10 text-center">
         <h1
@@ -146,6 +173,76 @@
                 @if (isSubmitting()) { {{ messages.landing.shorteningButton }} } @else { {{ messages.landing.shortenButton }} }
               </button>
             </div>
+
+            <!-- Expiration Row -->
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
+              <div class="flex-1">
+                <label
+                  class="mb-2 block text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  for="expiry-preset"
+                >
+                  {{ messages.landing.expiryLabel }}
+                  <span class="text-xs font-normal text-slate-500 dark:text-slate-600"
+                    >{{ messages.landing.expiryOptional }}</span
+                  >
+                </label>
+                <div class="relative flex items-center">
+                  <div
+                    class="pointer-events-none absolute left-0 flex h-full w-11 items-center justify-center text-slate-400 dark:text-slate-500"
+                  >
+                    <span class="material-symbols-outlined text-[20px]">schedule</span>
+                  </div>
+                  <select
+                    [ngModel]="expiryPreset()"
+                    (ngModelChange)="onExpiryPresetChange($event)"
+                    class="block w-full rounded-xl border border-gray-300 bg-gray-50 py-3 pl-11 pr-4 text-sm text-slate-900 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/50 dark:border-border-dark dark:bg-[#10151a] dark:text-white dark:focus:border-primary dark:focus:bg-[#161b22] transition-all"
+                    id="expiry-preset"
+                    name="expiryPreset"
+                  >
+                    <option value="never">{{ messages.landing.expiryPresetNever }}</option>
+                    <option value="1h">{{ messages.landing.expiryPreset1h }}</option>
+                    <option value="24h">{{ messages.landing.expiryPreset24h }}</option>
+                    <option value="7d">{{ messages.landing.expiryPreset7d }}</option>
+                    <option value="30d">{{ messages.landing.expiryPreset30d }}</option>
+                    <option value="custom">{{ messages.landing.expiryPresetCustom }}</option>
+                  </select>
+                </div>
+              </div>
+
+              @if (expiryPreset() === 'custom') {
+              <div class="flex-1">
+                <label
+                  class="mb-2 block text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  for="custom-expires-at"
+                >
+                  {{ messages.landing.customExpiryLabel }}
+                </label>
+                <input
+                  [ngModel]="customExpiresAt()"
+                  (ngModelChange)="customExpiresAt.set($event)"
+                  (blur)="expiryTouched.set(true)"
+                  [attr.aria-invalid]="customExpiryError() ? 'true' : null"
+                  [attr.aria-describedby]="customExpiryError() ? 'custom-expiry-error' : null"
+                  [class.border-red-500]="customExpiryError()"
+                  [class.dark:border-red-500]="customExpiryError()"
+                  class="block w-full rounded-xl border border-gray-300 bg-gray-50 py-3 px-4 text-sm text-slate-900 focus:border-primary focus:bg-white focus:ring-2 focus:ring-primary/50 dark:border-border-dark dark:bg-[#10151a] dark:text-white dark:focus:border-primary dark:focus:bg-[#161b22] transition-all"
+                  id="custom-expires-at"
+                  name="customExpiresAt"
+                  type="datetime-local"
+                />
+                @if (customExpiryError()) {
+                <p
+                  id="custom-expiry-error"
+                  role="alert"
+                  class="mt-2 flex items-center gap-1.5 text-sm font-medium text-red-600 dark:text-red-400"
+                >
+                  <span class="material-symbols-outlined text-base">error</span>
+                  <span>{{ customExpiryError() }}</span>
+                </p>
+                }
+              </div>
+              }
+            </div>
           </form>
         </div>
 
@@ -242,6 +339,15 @@
                   </div>
                 </div>
               </div>
+              @if (formattedExpiresAt()) {
+              <div
+                id="short-url-expiry"
+                class="flex items-center gap-2 text-sm text-slate-600 dark:text-text-secondary"
+              >
+                <span class="material-symbols-outlined text-sm text-primary">schedule</span>
+                <span>{{ messages.success.expiresAtLabel }}: {{ formattedExpiresAt() }}</span>
+              </div>
+              }
             </div>
             <div class="flex flex-wrap items-center gap-3">
               <button

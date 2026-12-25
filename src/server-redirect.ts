@@ -9,11 +9,27 @@ export const DEFAULT_CACHE_CONTROL =
 const REDIS_TIMEOUT_MS = 1500;
 const BACKEND_TIMEOUT_MS = 25000;
 
-export interface ResolvedRedirect {
-  longUrl: string;
-  expiresAt: string | null;
-  source: 'redis' | 'backend';
-}
+export type ResolvedRedirect =
+  | {
+      status: 'found';
+      longUrl: string;
+      expiresAt: string | null;
+      source: 'redis' | 'backend';
+    }
+  | {
+      status: 'expired';
+      source: 'redis' | 'backend';
+    };
+
+export type CachedRedisEntry =
+  | {
+      status: 'found';
+      longUrl: string;
+      expiresAt: string | null;
+    }
+  | {
+      status: 'expired';
+    };
 
 export interface RedirectOptions {
   apiBaseUrl: string;
@@ -73,7 +89,7 @@ export async function readFromRedis(
   shortCode: string,
   env: Record<string, string | undefined> = getDefaultEnv(),
   fetchImpl: typeof fetch = fetch,
-): Promise<string | null> {
+): Promise<CachedRedisEntry | null> {
   const cfg = getUpstashConfig(env);
   if (!cfg) return null;
   try {
@@ -88,7 +104,24 @@ export async function readFromRedis(
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { result?: unknown };
-    return isSafeHttpUrl(data?.result) ? data.result : null;
+    const raw = data?.result;
+    if (typeof raw !== 'string' || !raw) return null;
+
+    if (raw.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(raw) as { longUrl?: unknown; expiresAt?: unknown };
+        if (!isSafeHttpUrl(parsed?.longUrl)) return null;
+        const expiresAt = typeof parsed.expiresAt === 'string' ? parsed.expiresAt : null;
+        if (expiresAt && computeRemainingTtlSeconds(expiresAt, 0) <= 0) {
+          return { status: 'expired' };
+        }
+        return { status: 'found', longUrl: parsed.longUrl, expiresAt };
+      } catch {
+        return null;
+      }
+    }
+
+    return isSafeHttpUrl(raw) ? { status: 'found', longUrl: raw, expiresAt: null } : null;
   } catch {
     return null;
   }
@@ -103,8 +136,10 @@ export async function writeToRedis(
 ): Promise<void> {
   const cfg = getUpstashConfig(env);
   if (!cfg || !isValidShortCode(shortCode) || !isSafeHttpUrl(longUrl)) return;
-  const ttl = computeRemainingTtlSeconds(expiresAt, DEFAULT_REDIS_TTL_SECONDS);
-  if (ttl <= 0) return;
+  const remaining = computeRemainingTtlSeconds(expiresAt, DEFAULT_REDIS_TTL_SECONDS);
+  if (remaining <= 0) return;
+  const ttl = Math.min(remaining, DEFAULT_REDIS_TTL_SECONDS);
+  const value = JSON.stringify({ longUrl, expiresAt: expiresAt ?? null });
   try {
     await fetchImpl(cfg.url, {
       method: 'POST',
@@ -112,7 +147,7 @@ export async function writeToRedis(
         Authorization: `Bearer ${cfg.token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(['SET', `short:${shortCode}`, longUrl, 'EX', String(ttl)]),
+      body: JSON.stringify(['SET', `short:${shortCode}`, value, 'EX', String(ttl)]),
       signal: AbortSignal.timeout(REDIS_TIMEOUT_MS),
     });
   } catch {
@@ -126,9 +161,17 @@ export async function resolveShortCode(
 ): Promise<ResolvedRedirect | null> {
   if (!isValidShortCode(shortCode)) return null;
 
-  const cachedUrl = await readFromRedis(shortCode, env, fetchImpl);
-  if (cachedUrl) {
-    return { longUrl: cachedUrl, expiresAt: null, source: 'redis' };
+  const cached = await readFromRedis(shortCode, env, fetchImpl);
+  if (cached?.status === 'found') {
+    return {
+      status: 'found',
+      longUrl: cached.longUrl,
+      expiresAt: cached.expiresAt,
+      source: 'redis',
+    };
+  }
+  if (cached?.status === 'expired') {
+    return { status: 'expired', source: 'redis' };
   }
 
   const base = apiBaseUrl.replace(/\/+$/, '');
@@ -139,14 +182,20 @@ export async function resolveShortCode(
       body: JSON.stringify({ shortUrl: shortCode }),
       signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS),
     });
+    if (apiRes.status === 410) {
+      return { status: 'expired', source: 'backend' };
+    }
     if (!apiRes.ok) return null;
 
     const payload = (await apiRes.json()) as { longUrl?: unknown; expiresAt?: string | null };
     if (!isSafeHttpUrl(payload?.longUrl)) return null;
 
     const expiresAt = payload.expiresAt ?? null;
+    if (expiresAt && computeRemainingTtlSeconds(expiresAt, 0) <= 0) {
+      return { status: 'expired', source: 'backend' };
+    }
     await writeToRedis(shortCode, payload.longUrl, expiresAt, env, fetchImpl);
-    return { longUrl: payload.longUrl, expiresAt, source: 'backend' };
+    return { status: 'found', longUrl: payload.longUrl, expiresAt, source: 'backend' };
   } catch {
     return null;
   }
