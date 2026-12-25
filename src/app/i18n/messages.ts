@@ -29,6 +29,15 @@ export const MESSAGES = {
     customAliasLabel: $localize`:@@landing.customAliasLabel:Custom Alias`,
     customAliasOptional: $localize`:@@landing.customAliasOptional:(Optional)`,
     customAliasPlaceholder: $localize`:@@landing.customAliasPlaceholder:my-custom-url`,
+    expiryLabel: $localize`:@@landing.expiryLabel:Link Expiration`,
+    expiryOptional: $localize`:@@landing.expiryOptional:(Optional)`,
+    expiryPresetNever: $localize`:@@landing.expiryPresetNever:Never expires`,
+    expiryPreset1h: $localize`:@@landing.expiryPreset1h:1 hour`,
+    expiryPreset24h: $localize`:@@landing.expiryPreset24h:24 hours`,
+    expiryPreset7d: $localize`:@@landing.expiryPreset7d:7 days`,
+    expiryPreset30d: $localize`:@@landing.expiryPreset30d:30 days`,
+    expiryPresetCustom: $localize`:@@landing.expiryPresetCustom:Custom date & time`,
+    customExpiryLabel: $localize`:@@landing.customExpiryLabel:Expires on`,
     shortenButton: $localize`:@@landing.shortenButton:Shorten`,
     shorteningButton: $localize`:@@landing.shorteningButton:Shortening...`,
     helperText: $localize`:@@landing.helperText:Press enter or click shorten to generate your link`,
@@ -41,6 +50,7 @@ export const MESSAGES = {
     subheadline: $localize`:@@success.subheadline:Your secure link is ready to share.`,
     shortLinkLabel: $localize`:@@success.shortLinkLabel:Short Link`,
     originalLabel: $localize`:@@success.originalLabel:Original`,
+    expiresAtLabel: $localize`:@@success.expiresAtLabel:Expires`,
     copyLinkButton: $localize`:@@success.copyLinkButton:Copy Link`,
     readyToPaste: $localize`:@@success.readyToPaste:Ready to paste`,
     shortenAnotherButton: $localize`:@@success.shortenAnotherButton:Shorten another link`,
@@ -71,12 +81,21 @@ export const MESSAGES = {
     redirecting: $localize`:@@redirect.redirecting:Redirecting...`,
   },
 
+  expired: {
+    bannerTitle: $localize`:@@expired.bannerTitle:Link expired`,
+    bannerMessage: $localize`:@@expired.bannerMessage:The short link you opened has expired and is no longer available.`,
+    dismissAria: $localize`:@@expired.dismissAria:Dismiss expired link notice`,
+  },
+
   validation: {
     urlRequired: $localize`:@@validation.urlRequired:URL is required`,
     urlInvalidFormat: $localize`:@@validation.urlInvalidFormat:Invalid URL format. Please ensure your link starts with http:// or https://`,
     urlTooLong: (maxLength: number) => $localize`:@@validation.urlTooLong:URL cannot exceed ${maxLength}:maxLength: characters`,
     aliasInvalidFormat: $localize`:@@validation.aliasInvalidFormat:Custom alias can only contain letters, numbers, hyphens, and underscores`,
     aliasLengthInvalid: (minLength: number, maxLength: number) => $localize`:@@validation.aliasLengthInvalid:Custom alias must be between ${minLength}:minLength: and ${maxLength}:maxLength: characters`,
+    expiryRequired: $localize`:@@validation.expiryRequired:Please choose an expiration date and time`,
+    expiryTooSoon: $localize`:@@validation.expiryTooSoon:Expiration time must be at least 1 minute in the future`,
+    expiryTooFar: $localize`:@@validation.expiryTooFar:Expiration time cannot exceed 365 days from now`,
   },
 
   aria: {

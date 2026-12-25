@@ -2,6 +2,7 @@ import { Component, OnInit, inject, PLATFORM_ID } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { isPlatformBrowser } from '@angular/common';
 import { UrlShortenerService } from '../services/url-shortener.service';
+import { ApiErrorResponse } from '../models/api.models';
 import { MESSAGES } from '../i18n';
 
 @Component({
@@ -47,9 +48,12 @@ export class RedirectComponent implements OnInit {
             this.router.navigate(['/']);
           }
         },
-        error: () => {
-          // If short URL not found or error, redirect to home
-          this.router.navigate(['/']);
+        error: (error: ApiErrorResponse) => {
+          if (error?.error === 'URL_EXPIRED' || error?.status === 410) {
+            this.router.navigate(['/'], { queryParams: { expired: '1' } });
+          } else {
+            this.router.navigate(['/']);
+          }
         },
       });
   }

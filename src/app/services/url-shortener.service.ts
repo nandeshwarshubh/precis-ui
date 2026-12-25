@@ -66,6 +66,8 @@ export class UrlShortenerService {
         return 'NOT_FOUND';
       case 409:
         return 'ALIAS_ALREADY_EXISTS';
+      case 410:
+        return 'URL_EXPIRED';
       case 500:
         return 'INTERNAL_SERVER_ERROR';
       default:
@@ -89,6 +91,8 @@ export class UrlShortenerService {
         return 'The requested short URL was not found.';
       case 409:
         return 'This custom alias is already taken. Please choose another.';
+      case 410:
+        return 'This short URL has expired and is no longer available.';
       case 500:
         return 'An unexpected server error occurred. Please try again later.';
       default:
